@@ -166,9 +166,56 @@
       <div id="offlineBanner" class="offline-banner hidden" role="alert">
         <div class="offline-banner-content">
           <strong>No se pudo conectar con JSON Server.</strong>
-          <span>Asegúrate de iniciar el backend en <code>Bcrud</code> ejecutando: <code>npx json-server message.json</code></span>
+          <span>Asegúrate de iniciar el backend en <code>Backend</code> ejecutando: <code>npx json-server message.json</code></span>
         </div>
         <button type="button" id="retryConnectionBtn" class="btn btn-sm btn-secondary">Reintentar</button>
+      </div>
+
+      <!-- Barra de retroalimentación de protocolo HTTP y prueba controlada 404 -->
+      <section id="protocolBar" class="protocol-bar" aria-live="polite">
+        <div class="protocol-status-group">
+          <span id="protocolCodeBadge" class="http-badge http-info">HTTP —</span>
+          <code id="protocolEndpoint" class="protocol-endpoint">Esperando operación...</code>
+          <span id="protocolMessage" class="protocol-message">Iniciando consulta al servidor...</span>
+          <span id="protocolTimestamp" class="protocol-time"></span>
+        </div>
+
+        <div class="protocol-tools">
+          <form id="consultIdForm" class="protocol-consult-form" autocomplete="off">
+            <input
+              type="text"
+              id="consultIdInput"
+              class="protocol-id-input"
+              placeholder="ID a consultar (ej. 1 o 999)"
+              aria-label="ID del recurso a consultar"
+            />
+            <button type="submit" id="consultIdBtn" class="btn btn-sm btn-secondary" title="Consultar un registro específico por ID (GET)">
+              Consultar ID
+            </button>
+          </form>
+          <button type="button" id="simulate404Btn" class="btn btn-sm btn-warning-outline" title="Ejecuta una consulta controlada a un ID inexistente para capturar 404 Not Found">
+            Simular 404 Not Found
+          </button>
+        </div>
+      </section>
+
+      <!-- Alerta amigable no bloqueante para respuestas 404 o consultas puntuales -->
+      <div id="friendlyAlert" class="friendly-alert hidden" role="alert">
+        <div class="friendly-alert-icon" id="friendlyAlertIcon" aria-hidden="true">!</div>
+        <div class="friendly-alert-body">
+          <div class="friendly-alert-header">
+            <strong id="friendlyAlertTitle">Aviso del servidor</strong>
+            <span id="friendlyAlertCode" class="http-badge http-warning">404 Not Found</span>
+          </div>
+          <p id="friendlyAlertMessage" class="friendly-alert-message"></p>
+          <p id="friendlyAlertMeta" class="friendly-alert-meta"></p>
+        </div>
+        <button type="button" id="closeFriendlyAlertBtn" class="icon-btn" aria-label="Cerrar alerta">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
       </div>
 
       <main id="mainContent" class="main-content">

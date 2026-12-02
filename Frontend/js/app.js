@@ -20,6 +20,8 @@
     loading: false,
     search: '',
     statusFilter: 'all',
+    gradeFilter: 'all',
+    hasProtocolState: false,
     db: {
       programas: [],
       aprendices: [],
@@ -68,6 +70,22 @@
     apiUrlInput: document.getElementById('apiUrlInput'),
     resetApiUrlBtn: document.getElementById('resetApiUrlBtn'),
 
+    protocolCodeBadge: document.getElementById('protocolCodeBadge'),
+    protocolEndpoint: document.getElementById('protocolEndpoint'),
+    protocolMessage: document.getElementById('protocolMessage'),
+    protocolTimestamp: document.getElementById('protocolTimestamp'),
+    consultIdForm: document.getElementById('consultIdForm'),
+    consultIdInput: document.getElementById('consultIdInput'),
+    simulate404Btn: document.getElementById('simulate404Btn'),
+
+    friendlyAlert: document.getElementById('friendlyAlert'),
+    friendlyAlertIcon: document.getElementById('friendlyAlertIcon'),
+    friendlyAlertTitle: document.getElementById('friendlyAlertTitle'),
+    friendlyAlertCode: document.getElementById('friendlyAlertCode'),
+    friendlyAlertMessage: document.getElementById('friendlyAlertMessage'),
+    friendlyAlertMeta: document.getElementById('friendlyAlertMeta'),
+    closeFriendlyAlertBtn: document.getElementById('closeFriendlyAlertBtn'),
+
     toastContainer: document.getElementById('toastContainer')
   };
 
@@ -79,15 +97,63 @@
     return `${y}-${m}-${d}`;
   }
 
+  function getCurrentTimeLabel() {
+    return new Date().toLocaleTimeString('es-CO', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+  }
+
+  function formatHttpLabel(status, statusText) {
+    if (!status) return 'SIN CONEXIÓN';
+    return statusText ? `${status} ${statusText}` : `HTTP ${status}`;
+  }
+
+  function getHttpBadgeClass(status) {
+    if (!status) return 'http-error';
+    if (status === 201) return 'http-created';
+    if (status >= 200 && status < 300) return 'http-ok';
+    if (status === 404) return 'http-warning';
+    if (status >= 400) return 'http-error';
+    return 'http-info';
+  }
+
+  function setProtocolFeedback({ status, statusText, method = 'GET', endpoint = '/', message = '' }) {
+    state.hasProtocolState = true;
+    dom.protocolCodeBadge.textContent = formatHttpLabel(status, statusText);
+    dom.protocolCodeBadge.className = `http-badge ${getHttpBadgeClass(status)}`;
+    dom.protocolEndpoint.textContent = `${method} ${endpoint}`;
+    dom.protocolMessage.textContent = message;
+    dom.protocolTimestamp.textContent = getCurrentTimeLabel();
+  }
+
+  function showFriendlyAlert({ variant = 'warning', icon = '!', status, statusText, title, message, meta = '' }) {
+    dom.friendlyAlert.className = `friendly-alert ${variant === 'success' ? 'is-success' : variant === 'error' ? 'is-error' : ''}`;
+    dom.friendlyAlertIcon.textContent = icon;
+    dom.friendlyAlertTitle.textContent = title;
+    dom.friendlyAlertCode.textContent = formatHttpLabel(status, statusText);
+    dom.friendlyAlertCode.className = `http-badge ${getHttpBadgeClass(status)}`;
+    dom.friendlyAlertMessage.textContent = message;
+    dom.friendlyAlertMeta.textContent = meta;
+    dom.friendlyAlertMeta.classList.toggle('hidden', !meta);
+    dom.friendlyAlert.classList.remove('hidden');
+  }
+
+  function hideFriendlyAlert() {
+    dom.friendlyAlert.classList.add('hidden');
+  }
+
   function showToast(message, type = 'success') {
     const toast = document.createElement('div');
-    toast.className = `toast ${type === 'error' ? 'error' : ''}`;
+    const variantClass = ['error', 'warning', 'created'].includes(type) ? type : '';
+    toast.className = `toast ${variantClass}`.trim();
     toast.textContent = message;
     dom.toastContainer.appendChild(toast);
 
     setTimeout(() => {
       toast.remove();
-    }, 3400);
+    }, 3600);
   }
 
   function openModal(modalEl) {
@@ -124,6 +190,7 @@
     state.view = viewKey;
     state.search = '';
     state.statusFilter = 'all';
+    state.gradeFilter = 'all';
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewKey);
@@ -145,24 +212,64 @@
     render();
   }
 
-  async function syncData(silent = false) {
+  async function syncData(options = false) {
+    const opts = typeof options === 'boolean' ? { silent: options, updateProtocol: !options } : options;
+    const silent = Boolean(opts.silent);
+    const updateProtocol = opts.updateProtocol !== undefined ? Boolean(opts.updateProtocol) : !silent;
+
     state.loading = true;
     try {
-      const data = await Api.loadAll(ENTITY_KEYS);
-      state.db = data;
+      const res = await Api.loadAll(ENTITY_KEYS);
+      state.db = res.data;
       state.connected = true;
       updateCounts();
       updateConnectionUI();
       render();
+
+      const httpLabel = formatHttpLabel(res.status, res.statusText);
+      if (updateProtocol || !state.hasProtocolState) {
+        setProtocolFeedback({
+          status: res.status,
+          statusText: res.statusText,
+          method: res.method,
+          endpoint: state.view === 'dashboard' ? '/calificaciones (y entidades)' : `/${state.view}`,
+          message: 'Consulta exitosa: datos académicos cargados desde el servidor.'
+        });
+      }
+
       if (!silent) {
-        showToast('Datos actualizados correctamente');
+        showToast(`${httpLabel} — Consulta de datos completada`);
       }
     } catch (error) {
-      state.connected = false;
-      updateConnectionUI();
-      render();
-      if (!silent) {
-        showToast(`Error de conexión: ${error.message}`, 'error');
+      if (error instanceof Api.HttpError) {
+        state.connected = true;
+        updateConnectionUI();
+        render();
+        const httpLabel = formatHttpLabel(error.status, error.statusText);
+        setProtocolFeedback({
+          status: error.status,
+          statusText: error.statusText,
+          method: error.method,
+          endpoint: error.endpoint,
+          message: `El servidor respondió con ${httpLabel}: ${error.message}`
+        });
+        if (!silent) {
+          showToast(`${httpLabel} — ${error.message}`, error.status === 404 ? 'warning' : 'error');
+        }
+      } else {
+        state.connected = false;
+        updateConnectionUI();
+        render();
+        setProtocolFeedback({
+          status: 0,
+          statusText: 'Sin conexión',
+          method: 'GET',
+          endpoint: Api.getApiUrl(),
+          message: `No se pudo conectar con el servidor (${error.message}).`
+        });
+        if (!silent) {
+          showToast(`Error de conexión: ${error.message}`, 'error');
+        }
       }
     } finally {
       state.loading = false;
@@ -183,6 +290,7 @@
       calificaciones.length > 0
         ? (calificaciones.reduce((acc, c) => acc + Number(c.nota || 0), 0) / calificaciones.length).toFixed(2)
         : '—';
+    const notasBajasCount = calificaciones.filter((c) => Number(c.nota) < 3.0).length;
 
     const recentMatriculas = [...matriculas].slice(-5).reverse();
     const recentCalificaciones = [...calificaciones].slice(-5).reverse();
@@ -237,7 +345,7 @@
         <article class="stat-card" data-nav="calificaciones">
           <div class="stat-card-top">
             <span class="stat-label">Calificaciones</span>
-            <span class="stat-pill">Prom: ${promedioNotas}</span>
+            <span class="stat-pill">Prom: ${promedioNotas}${notasBajasCount > 0 ? ` · ${notasBajasCount} &lt; 3.0` : ''}</span>
           </div>
           <div class="stat-value">${calificaciones.length}</div>
           <div class="stat-meta">Ver y gestionar notas →</div>
@@ -289,8 +397,9 @@
                       .map((c) => {
                         const mat = findById(matriculas, c.matriculaId);
                         const matLabel = mat ? formatMatriculaLabel(mat, state.db) : `Matrícula #${c.matriculaId}`;
+                        const isLow = Number(c.nota) < 3.0;
                         return `
-                          <li class="mini-list-item">
+                          <li class="mini-list-item ${isLow ? 'mini-list-item-alert' : ''}">
                             <div>
                               <div class="mini-primary">${escapeHtml(matLabel)}</div>
                               <div class="mini-secondary">${escapeHtml(c.observacion)} · ${escapeHtml(c.fecha)}</div>
@@ -324,6 +433,12 @@
         } else if (String(item[schema.statusField]) !== state.statusFilter) {
           return false;
         }
+      }
+
+      if (schema.gradeFilter && state.gradeFilter !== 'all') {
+        const notaNum = Number(item.nota);
+        if (state.gradeFilter === 'low' && !(notaNum < 3.0)) return false;
+        if (state.gradeFilter === 'pass' && !(notaNum >= 3.0)) return false;
       }
 
       if (!term) return true;
@@ -364,6 +479,24 @@
       `
       : '';
 
+    const gradeFilterHtml = schema.gradeFilter
+      ? `
+        <select id="gradeFilterSelect" class="filter-select" aria-label="Filtrar por nota">
+          <option value="all" ${state.gradeFilter === 'all' ? 'selected' : ''}>Todas las notas</option>
+          <option value="low" ${state.gradeFilter === 'low' ? 'selected' : ''}>Notas inferiores a 3.0 (Alerta)</option>
+          <option value="pass" ${state.gradeFilter === 'pass' ? 'selected' : ''}>Notas aprobadas (≥ 3.0)</option>
+        </select>
+      `
+      : '';
+
+    const lowGradesCount = schema.gradeFilter
+      ? state.db[entityKey].filter((item) => Number(item.nota) < 3.0).length
+      : 0;
+    const lowGradeSummaryHtml =
+      schema.gradeFilter && lowGradesCount > 0
+        ? `<span class="low-grade-summary-pill">⚠ ${lowGradesCount} nota${lowGradesCount === 1 ? '' : 's'} inferior${lowGradesCount === 1 ? '' : 'es'} a 3.0</span>`
+        : '';
+
     const tableContentHtml =
       filteredItems.length === 0
         ? `
@@ -391,8 +524,10 @@
               <tbody>
                 ${filteredItems
                   .map(
-                    (item) => `
-                    <tr>
+                    (item) => {
+                      const rowClass = schema.getRowClass ? schema.getRowClass(item) : '';
+                      return `
+                    <tr class="${escapeHtml(rowClass)}">
                       ${schema.columns
                         .map((col) => {
                           const content = col.render
@@ -420,7 +555,8 @@
                         </div>
                       </td>
                     </tr>
-                  `
+                  `;
+                    }
                   )
                   .join('')}
               </tbody>
@@ -445,8 +581,12 @@
               />
             </div>
             ${statusFilterHtml}
+            ${gradeFilterHtml}
           </div>
-          <span class="results-count">${filteredItems.length} de ${state.db[entityKey].length} registros</span>
+          <div class="toolbar-right">
+            ${lowGradeSummaryHtml}
+            <span class="results-count">${filteredItems.length} de ${state.db[entityKey].length} registros</span>
+          </div>
         </div>
         ${tableContentHtml}
       </section>
@@ -470,6 +610,14 @@
     if (statusSelect) {
       statusSelect.addEventListener('change', (e) => {
         state.statusFilter = e.target.value;
+        renderEntityView(entityKey);
+      });
+    }
+
+    const gradeSelect = document.getElementById('gradeFilterSelect');
+    if (gradeSelect) {
+      gradeSelect.addEventListener('change', (e) => {
+        state.gradeFilter = e.target.value;
         renderEntityView(entityKey);
       });
     }
@@ -665,16 +813,56 @@
     dom.crudSubmitBtn.disabled = true;
     try {
       if (id) {
-        await Api.update(entityKey, id, payload);
-        showToast(`${schema.singular} actualizado correctamente`);
+        const res = await Api.update(entityKey, id, payload);
+        const httpLabel = formatHttpLabel(res.status, res.statusText);
+        setProtocolFeedback({
+          status: res.status,
+          statusText: res.statusText,
+          method: res.method,
+          endpoint: res.endpoint,
+          message: `${schema.singular} #${id} actualizado correctamente en el servidor.`
+        });
+        showToast(`${httpLabel} — ${schema.singular} actualizado correctamente`);
       } else {
-        await Api.create(entityKey, payload);
-        showToast(`${schema.singular} creado correctamente`);
+        const res = await Api.create(entityKey, payload);
+        const httpLabel = formatHttpLabel(res.status, res.statusText);
+        const createdId = res.data && res.data.id !== undefined ? ` #${res.data.id}` : '';
+        setProtocolFeedback({
+          status: res.status,
+          statusText: res.statusText,
+          method: res.method,
+          endpoint: res.endpoint,
+          message: `Nuevo ${schema.singular.toLowerCase()}${createdId} registrado correctamente en el servidor.`
+        });
+        showToast(`${httpLabel} — ${schema.singular} creado correctamente`, res.status === 201 ? 'created' : 'success');
       }
       closeModal(dom.crudModal);
-      await syncData(true);
+      await syncData({ silent: true, updateProtocol: false });
     } catch (error) {
-      dom.formError.textContent = `No se pudo guardar: ${error.message}`;
+      if (error instanceof Api.HttpError) {
+        const httpLabel = formatHttpLabel(error.status, error.statusText);
+        setProtocolFeedback({
+          status: error.status,
+          statusText: error.statusText,
+          method: error.method,
+          endpoint: error.endpoint,
+          message: `Error al guardar (${httpLabel}): ${error.message}`
+        });
+        dom.formError.textContent = `${httpLabel}: ${error.message}`;
+        if (error.status === 404) {
+          showFriendlyAlert({
+            variant: 'warning',
+            icon: '404',
+            status: error.status,
+            statusText: error.statusText,
+            title: 'Recurso no encontrado al actualizar',
+            message: `El registro #${id} de ${schema.title.toLowerCase()} ya no existe en el servidor.`,
+            meta: `${error.method} ${error.endpoint}`
+          });
+        }
+      } else {
+        dom.formError.textContent = `No se pudo guardar: ${error.message}`;
+      }
       dom.formError.classList.remove('hidden');
     } finally {
       dom.crudSubmitBtn.disabled = false;
@@ -710,15 +898,157 @@
 
     dom.confirmDeleteBtn.disabled = true;
     try {
-      await Api.remove(entityKey, id);
+      const res = await Api.remove(entityKey, id);
+      const httpLabel = formatHttpLabel(res.status, res.statusText);
       closeModal(dom.deleteModal);
-      showToast(`${schema.singular} eliminado correctamente`);
-      await syncData(true);
+      setProtocolFeedback({
+        status: res.status,
+        statusText: res.statusText,
+        method: res.method,
+        endpoint: res.endpoint,
+        message: `${schema.singular} #${id} eliminado correctamente del servidor.`
+      });
+      showToast(`${httpLabel} — ${schema.singular} eliminado correctamente`);
+      await syncData({ silent: true, updateProtocol: false });
     } catch (error) {
-      showToast(`No se pudo eliminar: ${error.message}`, 'error');
+      if (error instanceof Api.HttpError) {
+        const httpLabel = formatHttpLabel(error.status, error.statusText);
+        setProtocolFeedback({
+          status: error.status,
+          statusText: error.statusText,
+          method: error.method,
+          endpoint: error.endpoint,
+          message: `No se pudo eliminar (${httpLabel}): ${error.message}`
+        });
+        if (error.status === 404) {
+          closeModal(dom.deleteModal);
+          showFriendlyAlert({
+            variant: 'warning',
+            icon: '404',
+            status: error.status,
+            statusText: error.statusText,
+            title: 'Recurso no encontrado al eliminar',
+            message: `El registro #${id} no se encontró en el servidor, pero la aplicación continúa funcionando normalmente.`,
+            meta: `${error.method} ${error.endpoint}`
+          });
+        }
+        showToast(`${httpLabel} — No se pudo eliminar: ${error.message}`, error.status === 404 ? 'warning' : 'error');
+      } else {
+        showToast(`No se pudo eliminar: ${error.message}`, 'error');
+      }
     } finally {
       dom.confirmDeleteBtn.disabled = false;
     }
+  }
+
+  async function consultResourceById(resource, rawId, isSimulation = false) {
+    const id = String(rawId || '').trim();
+    if (!id) {
+      showToast('Ingresa un ID para consultar', 'warning');
+      return;
+    }
+
+    const schema = ENTITY_SCHEMAS[resource] || ENTITY_SCHEMAS.calificaciones;
+
+    try {
+      const res = await Api.getById(schema.key, id);
+      state.connected = true;
+      updateConnectionUI();
+      const httpLabel = formatHttpLabel(res.status, res.statusText);
+      const recordTitle = schema.getRecordTitle
+        ? schema.getRecordTitle(res.data, state.db)
+        : `${schema.singular} #${id}`;
+
+      setProtocolFeedback({
+        status: res.status,
+        statusText: res.statusText,
+        method: res.method,
+        endpoint: res.endpoint,
+        message: `Consulta por ID exitosa: ${recordTitle}.`
+      });
+
+      showFriendlyAlert({
+        variant: 'success',
+        icon: '✓',
+        status: res.status,
+        statusText: res.statusText,
+        title: `${schema.singular} encontrado (${httpLabel})`,
+        message: `Se consultó correctamente el registro "${recordTitle}".`,
+        meta: `${res.method} ${res.endpoint}`
+      });
+
+      showToast(`${httpLabel} — ${schema.singular} #${id} consultado`);
+    } catch (error) {
+      if (error instanceof Api.HttpError) {
+        state.connected = true;
+        updateConnectionUI();
+        const httpLabel = formatHttpLabel(error.status, error.statusText);
+
+        if (error.status === 404) {
+          const prefix = isSimulation ? 'Prueba controlada 404 completada: ' : '';
+          setProtocolFeedback({
+            status: error.status,
+            statusText: error.statusText,
+            method: error.method,
+            endpoint: error.endpoint,
+            message: `${prefix}El recurso con ID "${id}" no existe en ${schema.title.toLowerCase()}.`
+          });
+
+          showFriendlyAlert({
+            variant: 'warning',
+            icon: '404',
+            status: error.status,
+            statusText: error.statusText,
+            title: 'Recurso no encontrado (404 Not Found)',
+            message: `No se encontró ningún registro con el ID "${id}" en ${schema.title}. La excepción HTTP 404 fue capturada de forma segura y puedes seguir usando el CRUD sin bloqueos.`,
+            meta: `${error.method} ${error.endpoint}`
+          });
+
+          showToast(`${httpLabel} — Recurso "${id}" no encontrado`, 'warning');
+        } else {
+          setProtocolFeedback({
+            status: error.status,
+            statusText: error.statusText,
+            method: error.method,
+            endpoint: error.endpoint,
+            message: `Respuesta de error del servidor (${httpLabel}): ${error.message}`
+          });
+          showFriendlyAlert({
+            variant: 'error',
+            icon: '!',
+            status: error.status,
+            statusText: error.statusText,
+            title: `Error del servidor (${httpLabel})`,
+            message: error.message,
+            meta: `${error.method} ${error.endpoint}`
+          });
+          showToast(`${httpLabel} — ${error.message}`, 'error');
+        }
+      } else {
+        state.connected = false;
+        updateConnectionUI();
+        setProtocolFeedback({
+          status: 0,
+          statusText: 'Sin conexión',
+          method: 'GET',
+          endpoint: `/${schema.key}/${encodeURIComponent(id)}`,
+          message: `Error de red al consultar ID "${id}": ${error.message}`
+        });
+        showToast(`Error de conexión: ${error.message}`, 'error');
+      }
+    }
+  }
+
+  async function simulateNotFoundError() {
+    const targetEntity = state.view === 'dashboard' ? 'calificaciones' : state.view;
+    const existingIds = new Set((state.db[targetEntity] || []).map((item) => String(item.id)));
+    const nonexistentId = existingIds.has('999999') ? 'id-inexistente-404' : '999999';
+
+    if (dom.consultIdInput) {
+      dom.consultIdInput.value = nonexistentId;
+    }
+
+    await consultResourceById(targetEntity, nonexistentId, true);
   }
 
   // Configuración API
@@ -788,11 +1118,20 @@
     dom.apiConfigBtn.addEventListener('click', openApiModal);
     dom.apiForm.addEventListener('submit', handleApiSubmit);
     dom.resetApiUrlBtn.addEventListener('click', handleResetApiUrl);
+
+    // Protocolo HTTP y prueba controlada 404
+    dom.consultIdForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const targetEntity = state.view === 'dashboard' ? 'calificaciones' : state.view;
+      consultResourceById(targetEntity, dom.consultIdInput.value, false);
+    });
+    dom.simulate404Btn.addEventListener('click', simulateNotFoundError);
+    dom.closeFriendlyAlertBtn.addEventListener('click', hideFriendlyAlert);
   }
 
   // Inicialización
   bindEvents();
   updateConnectionUI();
   setView('dashboard');
-  syncData(true);
+  syncData({ silent: true, updateProtocol: true });
 })();

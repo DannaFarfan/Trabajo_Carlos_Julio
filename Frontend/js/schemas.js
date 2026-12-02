@@ -60,7 +60,7 @@
     const formatted = num.toFixed(1);
     if (num >= 4.0) return `<span class="badge badge-success">${formatted}</span>`;
     if (num >= 3.0) return `<span class="badge badge-warning">${formatted}</span>`;
-    return `<span class="badge badge-danger">${formatted}</span>`;
+    return `<span class="badge badge-danger badge-low-grade" title="Nota inferior a 3.0">⚠ ${formatted} · Bajo 3.0</span>`;
   }
 
   const ENTITY_SCHEMAS = {
@@ -303,8 +303,10 @@
       key: 'calificaciones',
       title: 'Calificaciones',
       singular: 'Calificación',
-      description: 'Registro de notas (0.0 a 5.0), observaciones y fechas por matrícula.',
+      description: 'Listado de notas (0.0 a 5.0), observaciones y fechas por matrícula. Resalta visualmente notas inferiores a 3.0.',
       statusField: null,
+      gradeFilter: true,
+      getRowClass: (item) => (Number(item.nota) < 3.0 ? 'row-low-grade' : ''),
       getRecordTitle: (item, db) => {
         const mat = findById(db.matriculas, item.matriculaId);
         return mat ? `Nota ${item.nota} · ${formatMatriculaLabel(mat, db)}` : `Calificación #${item.id}`;
@@ -330,7 +332,20 @@
           }
         },
         { key: 'nota', label: 'Nota', render: (item) => renderNotaBadge(item.nota) },
-        { key: 'observacion', label: 'Observación' },
+        {
+          key: 'observacion',
+          label: 'Observación',
+          render: (item) => {
+            const isLow = Number(item.nota) < 3.0;
+            if (!isLow) return escapeHtml(item.observacion);
+            return `
+              <div class="obs-low-grade">
+                <span class="obs-alert-label">Nota &lt; 3.0</span>
+                <span>${escapeHtml(item.observacion)}</span>
+              </div>
+            `;
+          }
+        },
         { key: 'fecha', label: 'Fecha' }
       ],
       fields: [
