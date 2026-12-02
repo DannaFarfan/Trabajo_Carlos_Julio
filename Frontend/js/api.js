@@ -46,9 +46,31 @@
     return DEFAULT_API_URL;
   }
 
-  async function request(endpoint, options = {}) {
+  function getDefaultOperation(method) {
+    switch (method) {
+      case 'POST':
+        return 'Crear registro';
+      case 'PUT':
+      case 'PATCH':
+        return 'Actualizar registro';
+      case 'DELETE':
+        return 'Eliminar registro';
+      default:
+        return 'Consultar recurso';
+    }
+  }
+
+  function getLogger() {
+    return global.LogService || null;
+  }
+
+  async function request(endpoint, options = {}, meta = {}) {
     const url = `${getApiUrl()}${endpoint}`;
     const method = String(options.method || 'GET').toUpperCase();
+    const operation = meta.operation || getDefaultOperation(method);
+    const startMs = Date.now();
+    const logger = getLogger();
+
     const config = {
       ...options,
       method,
@@ -58,7 +80,32 @@
       }
     };
 
-    const response = await fetch(url, config);
+    let response;
+    try {
+      response = await fetch(url, config);
+    } catch (networkError) {
+      const durationMs = Date.now() - startMs;
+      if (logger) {
+        logger.logError({
+          level: 'error',
+          category: 'RED',
+          operation,
+          method,
+          endpoint,
+          status: 0,
+          statusText: 'Sin conexión',
+          message: `Fallo de red al ejecutar ${method} ${endpoint}: ${networkError.message}`,
+          details: {
+            url,
+            durationMs,
+            errorName: networkError.name
+          }
+        });
+      }
+      throw networkError;
+    }
+
+    const durationMs = Date.now() - startMs;
     const status = response.status;
     const statusText = response.statusText || HTTP_STATUS_TEXT[status] || '';
 
@@ -73,6 +120,25 @@
       } catch (_) {
         // Ignorar si la respuesta de error no es JSON
       }
+
+      if (logger) {
+        logger.logError({
+          level: status >= 500 ? 'error' : 'warning',
+          category: 'HTTP',
+          operation,
+          method,
+          endpoint,
+          status,
+          statusText,
+          message: `${operation} falló (${status} ${statusText}): ${message}`,
+          details: {
+            url,
+            durationMs,
+            body
+          }
+        });
+      }
+
       throw new HttpError(message, {
         status,
         statusText,
@@ -89,6 +155,24 @@
       data = text ? JSON.parse(text) : null;
     }
 
+    if (logger && !meta.skipSuccessLog) {
+      logger.logOperation({
+        level: 'success',
+        category: 'HTTP',
+        operation,
+        method,
+        endpoint,
+        status,
+        statusText,
+        message: `${operation} completada (${status} ${statusText})`,
+        details: {
+          url,
+          durationMs,
+          recordId: data && !Array.isArray(data) && data.id !== undefined ? data.id : undefined
+        }
+      });
+    }
+
     return {
       data,
       status,
@@ -99,51 +183,102 @@
     };
   }
 
-  async function list(resource) {
-    return request(`/${resource}`);
-  }
-
-  async function getById(resource, id) {
-    return request(`/${resource}/${encodeURIComponent(id)}`);
-  }
-
-  async function create(resource, payload) {
-    return request(`/${resource}`, {
-      method: 'POST',
-      body: JSON.stringify(payload)
+  async function list(resource, meta = {}) {
+    return request(`/${resource}`, {}, {
+      operation: meta.operation || `Consultar listado de ${resource}`,
+      ...meta
     });
   }
 
-  async function update(resource, id, payload) {
-    return request(`/${resource}/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ ...payload, id: String(id) })
+  async function getById(resource, id, meta = {}) {
+    return request(`/${resource}/${encodeURIComponent(id)}`, {}, {
+      operation: meta.operation || `Consultar ${resource} #${id}`,
+      ...meta
     });
   }
 
-  async function remove(resource, id) {
-    return request(`/${resource}/${encodeURIComponent(id)}`, {
-      method: 'DELETE'
-    });
+  async function create(resource, payload, meta = {}) {
+    return request(
+      `/${resource}`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      },
+      {
+        operation: meta.operation || `Crear en ${resource}`,
+        ...meta
+      }
+    );
   }
 
-  async function loadAll(keys) {
+  async function update(resource, id, payload, meta = {}) {
+    return request(
+      `/${resource}/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ ...payload, id: String(id) })
+      },
+      {
+        operation: meta.operation || `Actualizar ${resource} #${id}`,
+        ...meta
+      }
+    );
+  }
+
+  async function remove(resource, id, meta = {}) {
+    return request(
+      `/${resource}/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE'
+      },
+      {
+        operation: meta.operation || `Eliminar ${resource} #${id}`,
+        ...meta
+      }
+    );
+  }
+
+  async function loadAll(keys, meta = {}) {
+    const startMs = Date.now();
     const results = await Promise.all(
       keys.map(async (key) => {
-        const res = await list(key);
+        const res = await list(key, {
+          skipSuccessLog: true,
+          operation: meta.operation || 'Sincronización de entidades'
+        });
         return [key, Array.isArray(res.data) ? res.data : [], res];
       })
     );
 
     const dbEntries = results.map(([key, data]) => [key, data]);
     const firstRes = results[0]?.[2];
+    const status = firstRes ? firstRes.status : 200;
+    const statusText = firstRes ? firstRes.statusText : 'OK';
+    const endpoint = `/${keys.join(', /')}`;
+
+    const logger = getLogger();
+    if (logger && !meta.skipSuccessLog) {
+      logger.logOperation({
+        level: 'success',
+        category: 'HTTP',
+        operation: meta.operation || 'Consulta general de entidades',
+        method: 'GET',
+        endpoint,
+        status,
+        statusText,
+        message: `Consulta general completada (${keys.length} recursos cargados)`,
+        details: {
+          durationMs: Date.now() - startMs
+        }
+      });
+    }
 
     return {
       data: Object.fromEntries(dbEntries),
-      status: firstRes ? firstRes.status : 200,
-      statusText: firstRes ? firstRes.statusText : 'OK',
+      status,
+      statusText,
       method: 'GET',
-      endpoint: `/${keys.join(', /')}`
+      endpoint
     };
   }
 

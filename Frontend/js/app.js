@@ -13,6 +13,7 @@
   } = window.AppSchemas;
 
   const Api = window.ApiService;
+  const Logger = window.LogService;
 
   const state = {
     view: 'dashboard',
@@ -21,6 +22,8 @@
     search: '',
     statusFilter: 'all',
     gradeFilter: 'all',
+    logLevelFilter: 'all',
+    logMethodFilter: 'all',
     hasProtocolState: false,
     db: {
       programas: [],
@@ -77,6 +80,8 @@
     consultIdForm: document.getElementById('consultIdForm'),
     consultIdInput: document.getElementById('consultIdInput'),
     simulate404Btn: document.getElementById('simulate404Btn'),
+    openLogsBtn: document.getElementById('openLogsBtn'),
+    protocolErrorCount: document.getElementById('protocolErrorCount'),
 
     friendlyAlert: document.getElementById('friendlyAlert'),
     friendlyAlertIcon: document.getElementById('friendlyAlertIcon'),
@@ -184,6 +189,25 @@
         badge.textContent = String(state.db[key].length);
       }
     });
+    updateLogCounters();
+  }
+
+  function updateLogCounters() {
+    if (!Logger) return;
+    const stats = Logger.getStats();
+    const issueCount = stats.errorsAndWarnings;
+    const badge = document.querySelector('[data-count="logs"]');
+    if (badge) {
+      badge.textContent = String(issueCount > 0 ? issueCount : stats.total);
+      badge.classList.toggle('has-errors', issueCount > 0);
+      badge.title = `${issueCount} error(es)/alerta(s) de ${stats.total} operaciones registradas`;
+    }
+    if (dom.protocolErrorCount) {
+      dom.protocolErrorCount.textContent = String(issueCount);
+    }
+    if (dom.openLogsBtn) {
+      dom.openLogsBtn.classList.toggle('has-log-errors', issueCount > 0);
+    }
   }
 
   function setView(viewKey) {
@@ -191,6 +215,8 @@
     state.search = '';
     state.statusFilter = 'all';
     state.gradeFilter = 'all';
+    state.logLevelFilter = 'all';
+    state.logMethodFilter = 'all';
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewKey);
@@ -199,6 +225,10 @@
     if (viewKey === 'dashboard') {
       dom.viewTitle.textContent = 'Resumen General';
       dom.viewDescription.textContent = 'Vista consolidada de los datos académicos en message.json';
+      dom.createBtn.classList.add('hidden');
+    } else if (viewKey === 'logs') {
+      dom.viewTitle.textContent = 'Registro Automático de Logs';
+      dom.viewDescription.textContent = 'Auditoría automática de errores (404, red, validación) y operaciones ejecutadas en el CRUD.';
       dom.createBtn.classList.add('hidden');
     } else {
       const schema = ENTITY_SCHEMAS[viewKey];
@@ -216,10 +246,14 @@
     const opts = typeof options === 'boolean' ? { silent: options, updateProtocol: !options } : options;
     const silent = Boolean(opts.silent);
     const updateProtocol = opts.updateProtocol !== undefined ? Boolean(opts.updateProtocol) : !silent;
+    const skipSuccessLog = opts.skipSuccessLog !== undefined ? Boolean(opts.skipSuccessLog) : false;
 
     state.loading = true;
     try {
-      const res = await Api.loadAll(ENTITY_KEYS);
+      const res = await Api.loadAll(ENTITY_KEYS, {
+        skipSuccessLog,
+        operation: silent ? 'Sincronización inicial de entidades' : 'Actualización manual de datos'
+      });
       state.db = res.data;
       state.connected = true;
       updateCounts();
@@ -636,9 +670,263 @@
     });
   }
 
+  function getLogLevelBadge(level) {
+    if (level === 'error') return '<span class="log-level-badge error">Error</span>';
+    if (level === 'warning') return '<span class="log-level-badge warning">Alerta</span>';
+    return '<span class="log-level-badge success">Exitoso</span>';
+  }
+
+  function renderLogsView() {
+    const allLogs = Logger ? Logger.getLogs() : [];
+    const stats = Logger ? Logger.getStats() : { total: 0, success: 0, warnings: 0, errors: 0 };
+    const term = state.search.trim().toLowerCase();
+
+    const filteredLogs = allLogs.filter((entry) => {
+      if (state.logLevelFilter === 'issues' && !['error', 'warning'].includes(entry.level)) return false;
+      if (state.logLevelFilter === 'error' && entry.level !== 'error') return false;
+      if (state.logLevelFilter === 'warning' && entry.level !== 'warning') return false;
+      if (state.logLevelFilter === 'success' && !['success', 'info'].includes(entry.level)) return false;
+
+      if (state.logMethodFilter !== 'all' && entry.method !== state.logMethodFilter) return false;
+
+      if (!term) return true;
+      const searchable = [
+        entry.dateLabel,
+        entry.level,
+        entry.category,
+        entry.operation,
+        entry.method,
+        entry.endpoint,
+        entry.status,
+        entry.statusText,
+        entry.message
+      ]
+        .join(' ')
+        .toLowerCase();
+      return searchable.includes(term);
+    });
+
+    const tableHtml =
+      filteredLogs.length === 0
+        ? `
+          <div class="empty-state">
+            <h4>Sin registros de logs para mostrar</h4>
+            <p>${
+              allLogs.length === 0
+                ? 'Las operaciones HTTP y los errores capturados se registrarán aquí automáticamente.'
+                : 'No hay entradas que coincidan con los filtros seleccionados.'
+            }</p>
+          </div>
+        `
+        : `
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Fecha y hora</th>
+                  <th>Nivel</th>
+                  <th>Operación</th>
+                  <th>Método / Endpoint</th>
+                  <th>Código</th>
+                  <th>Mensaje y detalles</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filteredLogs
+                  .map((entry) => {
+                    const rowClass =
+                      entry.level === 'error'
+                        ? 'log-row-error'
+                        : entry.level === 'warning'
+                          ? 'log-row-warning'
+                          : '';
+                    const codeText = entry.status !== null
+                      ? formatHttpLabel(entry.status, entry.statusText)
+                      : escapeHtml(entry.statusText || 'N/A');
+                    const badgeClass = entry.status !== null ? getHttpBadgeClass(entry.status) : 'http-error';
+                    const durationText =
+                      entry.details && entry.details.durationMs !== undefined
+                        ? `${entry.details.durationMs} ms`
+                        : '';
+                    const extraMeta = [
+                      durationText ? `Duración: ${durationText}` : '',
+                      entry.details && entry.details.recordId !== undefined ? `ID: ${entry.details.recordId}` : ''
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+
+                    return `
+                      <tr class="${rowClass}">
+                        <td><span class="cell-id">${escapeHtml(entry.dateLabel)}</span></td>
+                        <td>${getLogLevelBadge(entry.level)}</td>
+                        <td>
+                          <div class="cell-strong">${escapeHtml(entry.operation)}</div>
+                          <div class="cell-muted">${escapeHtml(entry.category)}</div>
+                        </td>
+                        <td>
+                          <code class="protocol-endpoint">${escapeHtml(entry.method)} ${escapeHtml(entry.endpoint)}</code>
+                        </td>
+                        <td><span class="http-badge ${badgeClass}">${escapeHtml(codeText)}</span></td>
+                        <td>
+                          <div>${escapeHtml(entry.message)}</div>
+                          ${extraMeta ? `<div class="log-meta-line">${escapeHtml(extraMeta)}</div>` : ''}
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+    dom.mainContent.innerHTML = `
+      <section class="stats-grid">
+        <article class="stat-card stat-card-static">
+          <div class="stat-card-top">
+            <span class="stat-label">Total Operaciones</span>
+            <span class="stat-pill">Automático</span>
+          </div>
+          <div class="stat-value">${stats.total}</div>
+          <div class="stat-meta">Historial almacenado (máx. 200)</div>
+        </article>
+
+        <article class="stat-card stat-card-static">
+          <div class="stat-card-top">
+            <span class="stat-label">Exitosas (2xx)</span>
+            <span class="stat-pill">200 / 201</span>
+          </div>
+          <div class="stat-value">${stats.success}</div>
+          <div class="stat-meta">Consultas, registros y cambios</div>
+        </article>
+
+        <article class="stat-card stat-card-static">
+          <div class="stat-card-top">
+            <span class="stat-label">Alertas (404 / Validación)</span>
+            <span class="stat-pill">4xx / UI</span>
+          </div>
+          <div class="stat-value">${stats.warnings}</div>
+          <div class="stat-meta">Recursos inexistentes o datos inválidos</div>
+        </article>
+
+        <article class="stat-card stat-card-static">
+          <div class="stat-card-top">
+            <span class="stat-label">Errores Críticos / Red</span>
+            <span class="stat-pill">5xx / Red</span>
+          </div>
+          <div class="stat-value">${stats.errors}</div>
+          <div class="stat-meta">Fallos de conexión o servidor</div>
+        </article>
+      </section>
+
+      <section class="surface-card">
+        <div class="table-toolbar">
+          <div class="toolbar-filters">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="search"
+                id="logSearchInput"
+                placeholder="Buscar en logs (endpoint, código, error...)"
+                value="${escapeHtml(state.search)}"
+              />
+            </div>
+
+            <select id="logLevelFilter" class="filter-select" aria-label="Filtrar por nivel">
+              <option value="all" ${state.logLevelFilter === 'all' ? 'selected' : ''}>Todos los niveles</option>
+              <option value="issues" ${state.logLevelFilter === 'issues' ? 'selected' : ''}>Solo errores y alertas</option>
+              <option value="error" ${state.logLevelFilter === 'error' ? 'selected' : ''}>Errores críticos / Red</option>
+              <option value="warning" ${state.logLevelFilter === 'warning' ? 'selected' : ''}>Alertas (404 / Validación)</option>
+              <option value="success" ${state.logLevelFilter === 'success' ? 'selected' : ''}>Operaciones exitosas</option>
+            </select>
+
+            <select id="logMethodFilter" class="filter-select" aria-label="Filtrar por método">
+              <option value="all" ${state.logMethodFilter === 'all' ? 'selected' : ''}>Todos los métodos</option>
+              <option value="GET" ${state.logMethodFilter === 'GET' ? 'selected' : ''}>GET</option>
+              <option value="POST" ${state.logMethodFilter === 'POST' ? 'selected' : ''}>POST</option>
+              <option value="PUT" ${state.logMethodFilter === 'PUT' ? 'selected' : ''}>PUT</option>
+              <option value="DELETE" ${state.logMethodFilter === 'DELETE' ? 'selected' : ''}>DELETE</option>
+              <option value="UI" ${state.logMethodFilter === 'UI' ? 'selected' : ''}>UI (Validación)</option>
+            </select>
+          </div>
+
+          <div class="toolbar-right">
+            <button type="button" id="exportLogsBtn" class="btn btn-sm btn-secondary" ${allLogs.length === 0 ? 'disabled' : ''}>
+              Exportar JSON
+            </button>
+            <button type="button" id="clearLogsBtn" class="btn btn-sm btn-danger" ${allLogs.length === 0 ? 'disabled' : ''}>
+              Limpiar logs
+            </button>
+            <span class="results-count">${filteredLogs.length} de ${allLogs.length} logs</span>
+          </div>
+        </div>
+        ${tableHtml}
+      </section>
+    `;
+
+    const logSearchInput = document.getElementById('logSearchInput');
+    if (logSearchInput) {
+      logSearchInput.addEventListener('input', (e) => {
+        state.search = e.target.value;
+        const pos = e.target.selectionStart;
+        renderLogsView();
+        const restored = document.getElementById('logSearchInput');
+        if (restored) {
+          restored.focus();
+          restored.setSelectionRange(pos, pos);
+        }
+      });
+    }
+
+    const logLevelFilter = document.getElementById('logLevelFilter');
+    if (logLevelFilter) {
+      logLevelFilter.addEventListener('change', (e) => {
+        state.logLevelFilter = e.target.value;
+        renderLogsView();
+      });
+    }
+
+    const logMethodFilter = document.getElementById('logMethodFilter');
+    if (logMethodFilter) {
+      logMethodFilter.addEventListener('change', (e) => {
+        state.logMethodFilter = e.target.value;
+        renderLogsView();
+      });
+    }
+
+    const exportLogsBtn = document.getElementById('exportLogsBtn');
+    if (exportLogsBtn && Logger) {
+      exportLogsBtn.addEventListener('click', () => {
+        const blob = new Blob([Logger.exportJson()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `logs-crud-${getTodayISO()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        showToast('Logs exportados en formato JSON');
+      });
+    }
+
+    const clearLogsBtn = document.getElementById('clearLogsBtn');
+    if (clearLogsBtn && Logger) {
+      clearLogsBtn.addEventListener('click', () => {
+        Logger.clearLogs();
+        showToast('Registro de logs limpiado');
+      });
+    }
+  }
+
   function render() {
     if (state.view === 'dashboard') {
       renderDashboard();
+    } else if (state.view === 'logs') {
+      renderLogsView();
     } else {
       renderEntityView(state.view);
     }
@@ -807,13 +1095,28 @@
     if (errors.length > 0) {
       dom.formError.textContent = errors[0];
       dom.formError.classList.remove('hidden');
+      if (Logger) {
+        Logger.logError({
+          level: 'warning',
+          category: 'VALIDACIÓN',
+          operation: id ? `Validar edición de ${schema.singular}` : `Validar creación de ${schema.singular}`,
+          method: 'UI',
+          endpoint: `/${entityKey}${id ? `/${id}` : ''}`,
+          status: null,
+          statusText: 'Validation Error',
+          message: errors[0],
+          details: { totalErrors: errors.length, errors }
+        });
+      }
       return;
     }
 
     dom.crudSubmitBtn.disabled = true;
     try {
       if (id) {
-        const res = await Api.update(entityKey, id, payload);
+        const res = await Api.update(entityKey, id, payload, {
+          operation: `Actualizar ${schema.singular} #${id}`
+        });
         const httpLabel = formatHttpLabel(res.status, res.statusText);
         setProtocolFeedback({
           status: res.status,
@@ -824,7 +1127,9 @@
         });
         showToast(`${httpLabel} — ${schema.singular} actualizado correctamente`);
       } else {
-        const res = await Api.create(entityKey, payload);
+        const res = await Api.create(entityKey, payload, {
+          operation: `Crear ${schema.singular}`
+        });
         const httpLabel = formatHttpLabel(res.status, res.statusText);
         const createdId = res.data && res.data.id !== undefined ? ` #${res.data.id}` : '';
         setProtocolFeedback({
@@ -837,7 +1142,7 @@
         showToast(`${httpLabel} — ${schema.singular} creado correctamente`, res.status === 201 ? 'created' : 'success');
       }
       closeModal(dom.crudModal);
-      await syncData({ silent: true, updateProtocol: false });
+      await syncData({ silent: true, updateProtocol: false, skipSuccessLog: true });
     } catch (error) {
       if (error instanceof Api.HttpError) {
         const httpLabel = formatHttpLabel(error.status, error.statusText);
@@ -898,7 +1203,9 @@
 
     dom.confirmDeleteBtn.disabled = true;
     try {
-      const res = await Api.remove(entityKey, id);
+      const res = await Api.remove(entityKey, id, {
+        operation: `Eliminar ${schema.singular} #${id}`
+      });
       const httpLabel = formatHttpLabel(res.status, res.statusText);
       closeModal(dom.deleteModal);
       setProtocolFeedback({
@@ -909,7 +1216,7 @@
         message: `${schema.singular} #${id} eliminado correctamente del servidor.`
       });
       showToast(`${httpLabel} — ${schema.singular} eliminado correctamente`);
-      await syncData({ silent: true, updateProtocol: false });
+      await syncData({ silent: true, updateProtocol: false, skipSuccessLog: true });
     } catch (error) {
       if (error instanceof Api.HttpError) {
         const httpLabel = formatHttpLabel(error.status, error.statusText);
@@ -951,7 +1258,9 @@
     const schema = ENTITY_SCHEMAS[resource] || ENTITY_SCHEMAS.calificaciones;
 
     try {
-      const res = await Api.getById(schema.key, id);
+      const res = await Api.getById(schema.key, id, {
+        operation: isSimulation ? `Simulación controlada 404 (${schema.singular})` : `Consultar ${schema.singular} #${id}`
+      });
       state.connected = true;
       updateConnectionUI();
       const httpLabel = formatHttpLabel(res.status, res.statusText);
@@ -1040,7 +1349,7 @@
   }
 
   async function simulateNotFoundError() {
-    const targetEntity = state.view === 'dashboard' ? 'calificaciones' : state.view;
+    const targetEntity = state.view === 'dashboard' || state.view === 'logs' ? 'calificaciones' : state.view;
     const existingIds = new Set((state.db[targetEntity] || []).map((item) => String(item.id)));
     const nonexistentId = existingIds.has('999999') ? 'id-inexistente-404' : '999999';
 
@@ -1085,7 +1394,7 @@
 
     // Topbar actions
     dom.createBtn.addEventListener('click', () => {
-      if (state.view !== 'dashboard') {
+      if (state.view !== 'dashboard' && state.view !== 'logs') {
         openCrudModal(state.view, null);
       }
     });
@@ -1122,16 +1431,29 @@
     // Protocolo HTTP y prueba controlada 404
     dom.consultIdForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      const targetEntity = state.view === 'dashboard' ? 'calificaciones' : state.view;
+      const targetEntity = state.view === 'dashboard' || state.view === 'logs' ? 'calificaciones' : state.view;
       consultResourceById(targetEntity, dom.consultIdInput.value, false);
     });
     dom.simulate404Btn.addEventListener('click', simulateNotFoundError);
+    if (dom.openLogsBtn) {
+      dom.openLogsBtn.addEventListener('click', () => setView('logs'));
+    }
     dom.closeFriendlyAlertBtn.addEventListener('click', hideFriendlyAlert);
   }
 
   // Inicialización
+  if (Logger) {
+    Logger.installGlobalHandlers();
+    Logger.subscribe(() => {
+      updateLogCounters();
+      if (state.view === 'logs') {
+        renderLogsView();
+      }
+    });
+  }
   bindEvents();
   updateConnectionUI();
+  updateLogCounters();
   setView('dashboard');
   syncData({ silent: true, updateProtocol: true });
 })();

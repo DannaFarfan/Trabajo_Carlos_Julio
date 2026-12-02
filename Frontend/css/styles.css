@@ -1251,6 +1251,83 @@ textarea {
   flex-wrap: wrap;
 }
 
+/* Logs View & Badges */
+.nav-badge.has-errors {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn.has-log-errors {
+  border-color: #fca5a5;
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.log-level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.log-level-badge.error {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  border: 1px solid #fecaca;
+}
+
+.log-level-badge.warning {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  border: 1px solid #fde68a;
+}
+
+.log-level-badge.success,
+.log-level-badge.info {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border: 1px solid #a7f3d0;
+}
+
+.data-table tbody tr.log-row-error {
+  background: #fef2f2;
+}
+
+.data-table tbody tr.log-row-error td:first-child {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+
+.data-table tbody tr.log-row-warning {
+  background: #fffbeb;
+}
+
+.data-table tbody tr.log-row-warning td:first-child {
+  box-shadow: inset 4px 0 0 var(--warning);
+}
+
+.log-meta-line {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  font-family: Consolas, Monaco, monospace;
+}
+
+.stat-card-static {
+  cursor: default;
+}
+
+.stat-card-static:hover {
+  transform: none;
+  box-shadow: var(--shadow-sm);
+  border-color: var(--border-color);
+}
+
 @keyframes toastIn {
   from {
     opacity: 0;
