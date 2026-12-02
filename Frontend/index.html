@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestión Académica — CRUD</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Backdrop para menú móvil -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Barra lateral -->
+    <aside id="sidebar" class="sidebar" aria-label="Navegación principal">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Académica CRUD</h1>
+          <p class="brand-subtitle">Panel JSON Server</p>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <button type="button" class="nav-item active" data-view="dashboard">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+          </span>
+          <span class="nav-label">Resumen</span>
+        </button>
+
+        <div class="nav-section-label">Entidades</div>
+
+        <button type="button" class="nav-item" data-view="programas">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+            </svg>
+          </span>
+          <span class="nav-label">Programas</span>
+          <span class="nav-badge" data-count="programas">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="aprendices">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </span>
+          <span class="nav-label">Aprendices</span>
+          <span class="nav-badge" data-count="aprendices">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="instructores">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+          </span>
+          <span class="nav-label">Instructores</span>
+          <span class="nav-badge" data-count="instructores">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="cursos">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <path d="M8 21h8M12 17v4" />
+            </svg>
+          </span>
+          <span class="nav-label">Cursos</span>
+          <span class="nav-badge" data-count="cursos">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="matriculas">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+            </svg>
+          </span>
+          <span class="nav-label">Matrículas</span>
+          <span class="nav-badge" data-count="matriculas">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="calificaciones">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+          </span>
+          <span class="nav-label">Calificaciones</span>
+          <span class="nav-badge" data-count="calificaciones">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" id="apiConfigBtn" class="connection-card" title="Configurar URL del servidor JSON">
+          <span id="connectionDot" class="status-dot offline"></span>
+          <div class="connection-info">
+            <span id="connectionText" class="connection-status">Verificando...</span>
+            <span id="apiUrlLabel" class="connection-url">http://localhost:3000</span>
+          </div>
+          <svg class="config-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Contenido principal -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="menuToggleBtn" class="icon-btn mobile-only" aria-label="Abrir menú">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div>
+            <h2 id="viewTitle" class="view-title">Resumen General</h2>
+            <p id="viewDescription" class="view-description">Vista consolidada de los datos académicos en message.json</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" id="refreshBtn" class="btn btn-secondary" title="Recargar datos">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+            </svg>
+            <span>Actualizar</span>
+          </button>
+          <button type="button" id="createBtn" class="btn btn-primary hidden">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span id="createBtnLabel">Nuevo registro</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Alerta cuando el backend no está conectado -->
+      <div id="offlineBanner" class="offline-banner hidden" role="alert">
+        <div class="offline-banner-content">
+          <strong>No se pudo conectar con JSON Server.</strong>
+          <span>Asegúrate de iniciar el backend en <code>Bcrud</code> ejecutando: <code>npx json-server message.json</code></span>
+        </div>
+        <button type="button" id="retryConnectionBtn" class="btn btn-sm btn-secondary">Reintentar</button>
+      </div>
+
+      <main id="mainContent" class="main-content">
+        <!-- Renderizado dinámico por app.js -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal Crear / Editar -->
+  <div id="crudModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="crudModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="crudModalTitle" class="modal-title">Nuevo registro</h3>
+        <button type="button" class="icon-btn close-modal" data-close="crudModal" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <form id="crudForm" class="modal-body" novalidate>
+        <div id="formFields" class="form-grid"></div>
+        <div id="formError" class="form-error hidden" role="alert"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="crudModal">Cancelar</button>
+          <button type="submit" id="crudSubmitBtn" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Confirmar Eliminación -->
+  <div id="deleteModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="deleteModalTitle" class="modal-title">Confirmar eliminación</h3>
+        <button type="button" class="icon-btn close-modal" data-close="deleteModal" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="deleteMessage" class="delete-message"></p>
+        <p id="deleteDependencyWarning" class="dependency-warning hidden"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close="deleteModal">Cancelar</button>
+        <button type="button" id="confirmDeleteBtn" class="btn btn-danger">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Configurar API -->
+  <div id="apiModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+    <div class="modal-card modal-card-sm">
+      <div class="modal-header">
+        <h3 id="apiModalTitle" class="modal-title">Configurar Backend (JSON Server)</h3>
+        <button type="button" class="icon-btn close-modal" data-close="apiModal" aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <form id="apiForm" class="modal-body">
+        <div class="form-field">
+          <label for="apiUrlInput">URL base del servidor</label>
+          <input type="url" id="apiUrlInput" placeholder="http://localhost:3000" required />
+          <small class="field-hint">Por defecto <code>json-server message.json</code> corre en <code>http://localhost:3000</code>.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="resetApiUrlBtn" class="btn btn-secondary">Restablecer</button>
+          <button type="submit" class="btn btn-primary">Guardar y conectar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Notificaciones Toast -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script defer src="js/schemas.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
