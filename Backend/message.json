@@ -19,15 +19,15 @@
   ],
   "aprendices": [
     {
-      "id": "1",
       "documento": "1001234567",
+      "ciudad": "Neiva",
       "nombres": "Juan David",
       "apellidos": "Pérez López",
       "correo": "juan.perez@example.com",
       "telefono": "3001234567",
       "fechaNacimiento": "2003-05-15",
-      "ciudad": "Neiva",
-      "estado": "Activo"
+      "estado": "Activo",
+      "id": "1"
     },
     {
       "id": "2",
@@ -60,15 +60,6 @@
       "apellidos": "Ramírez",
       "correo": "carlos.ramirez@example.com",
       "especialidad": "Desarrollo de Software",
-      "estado": true
-    },
-    {
-      "id": "2",
-      "documento": "87654321",
-      "nombres": "Laura",
-      "apellidos": "Martínez",
-      "correo": "laura.martinez@example.com",
-      "especialidad": "Bases de Datos",
       "estado": true
     }
   ],
